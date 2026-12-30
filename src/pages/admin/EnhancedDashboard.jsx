@@ -5,6 +5,14 @@ import StatCard from '../../components/StatCard';
 import { EnhancedLineChart, EnhancedBarChart } from '../../components/EnhancedCharts';
 import { CurrencyDollar as DollarSign, Package, ShoppingCart, TrendUp as TrendingUp, Clock, WarningOctagon as AlertTriangle, Medal as Award, ArrowUpRight } from "@phosphor-icons/react";
 import './EnhancedDashboard.css';
+import {
+    ORDER_STATUS,
+    getOrderCustomer,
+    getOrderStatusLabel,
+    getOrderTotal,
+    normalizeOrderStatus,
+    sortOrdersNewestFirst,
+} from '../../lib/orders';
 
 const EnhancedDashboard = () => {
     const { orders } = useOrders();
@@ -12,9 +20,9 @@ const EnhancedDashboard = () => {
 
     // Calculate key metrics
     const metrics = useMemo(() => {
-        const total = orders.reduce((sum, order) => sum + order.total, 0);
-        const pending = orders.filter(o => o.status === 'Pending').length;
-        const delivered = orders.filter(o => o.status === 'Delivered').length;
+        const total = orders.reduce((sum, order) => sum + getOrderTotal(order), 0);
+        const pending = orders.filter(o => normalizeOrderStatus(o.status) === ORDER_STATUS.PENDING).length;
+        const delivered = orders.filter(o => normalizeOrderStatus(o.status) === ORDER_STATUS.DELIVERED).length;
         const avgOrder = orders.length > 0 ? Math.round(total / orders.length) : 0;
         const lowStock = products.filter(p => p.stock < 10).length;
 
@@ -52,9 +60,7 @@ const EnhancedDashboard = () => {
 
     // Recent orders
     const recentOrders = useMemo(() => {
-        return [...orders]
-            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-            .slice(0, 5);
+        return sortOrdersNewestFirst(orders).slice(0, 5);
     }, [orders]);
 
     return (
@@ -136,11 +142,11 @@ const EnhancedDashboard = () => {
                             <tbody>
                                 {recentOrders.map(order => (
                                     <tr key={order.id}>
-                                        <td className="font-medium">#{order.id.slice(0, 8)}</td>
-                                        <td>{order.customerName}</td>
+                                        <td className="font-medium">#{String(order.id).slice(0, 8)}</td>
+                                        <td>{getOrderCustomer(order).name}</td>
                                         <td>
-                                            <span className={`badge badge-${order.status.toLowerCase()}`}>
-                                                {order.status}
+                                            <span className={`badge badge-${normalizeOrderStatus(order.status)}`}>
+                                                {getOrderStatusLabel(order.status)}
                                             </span>
                                         </td>
                                         <td className="font-medium">৳{order.total}</td>

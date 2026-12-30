@@ -1,3 +1,5 @@
+> **Superseded (2026-12-30).** This is an earlier audit, kept for history only. Several statements in it are out of date or were never true of the current code (for example, the card payment option was not disabled, the Firestore rules needed changes, and some fixes landed in files that are no longer used). See `README.md` for the current setup, `firestore.rules` for the current access rules, and the commit history of the `chore/engineering-modernization` branch for what changed since.
+
 # 🔍 Metro Optics — Full Website Audit & Repair Report
 
 **Project:** Metro Optics (premium eyewear e-commerce, Bangladesh)

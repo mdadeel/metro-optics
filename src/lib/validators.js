@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const ENABLED_PAYMENT_METHODS = ['cash-on-delivery'];
+
 export const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -20,7 +22,11 @@ export const checkoutSchema = z.object({
   city: z.string().min(2, 'City is required'),
   state: z.string().min(2, 'State / Province is required'),
   zipCode: z.string().min(4, 'Postal code is required'),
-  paymentMethod: z.enum(['credit-card', 'paypal', 'apple-pay', 'cash-on-delivery']),
+  // Only cash on delivery is accepted until a payment provider is integrated.
+  // Card / PayPal are shown as "Coming soon" in Checkout.jsx but not selectable.
+  paymentMethod: z.enum(ENABLED_PAYMENT_METHODS, {
+    message: 'Cash on delivery is currently the only available payment method',
+  }),
 });
 
 export const contactSchema = z.object({

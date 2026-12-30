@@ -42,14 +42,55 @@ service cloud.firestore {
     // ==========================================
     // ORDERS COLLECTION
     // ==========================================
+    // Shape of a new order, written by src/stores/useOrderStore.js createOrder.
+    // Keep this list in sync with that payload (see src/lib/orders.js).
+    function isValidNewOrder() {
+      return request.resource.data.keys().hasOnly([
+          'userId', 'userEmail', 'customer', 'items',
+          'subtotal', 'shipping', 'tax', 'total',
+          'paymentMethod', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'userId', 'customer', 'items',
+          'subtotal', 'shipping', 'tax', 'total',
+          'paymentMethod', 'status', 'createdAt'
+        ])
+        // Orders can only be placed for yourself...
+        && request.resource.data.userId == request.auth.uid
+        // ...and always start as 'pending'; only admins move them on.
+        && request.resource.data.status == 'pending'
+        // createdAt must be serverTimestamp(), not a client clock.
+        && request.resource.data.createdAt == request.time
+        // No payment provider exists yet: cash on delivery only.
+        && request.resource.data.paymentMethod == 'cash-on-delivery'
+        && request.resource.data.customer is map
+        && (request.resource.data.get('userEmail', null) == null
+            || request.resource.data.userEmail is string)
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 50
+        && request.resource.data.subtotal is number && request.resource.data.subtotal >= 0
+        && request.resource.data.shipping is number && request.resource.data.shipping >= 0
+        && request.resource.data.tax is number && request.resource.data.tax >= 0
+        && request.resource.data.total is number && request.resource.data.total >= 0;
+    }
+
     match /orders/{orderId} {
       // Users can read their own orders, admins can read all
       allow read: if isAuthenticated() && 
         (resource.data.userId == request.auth.uid || isAdmin());
       
-      // Authenticated users can create orders for themselves
-      allow create: if isAuthenticated() && 
-        request.resource.data.userId == request.auth.uid;
+      // Signed-in users can create a 'pending' cash-on-delivery order for
+      // themselves with only the fields above.
+      //
+      // NOT ENFORCED HERE: prices. items[].price, subtotal, shipping, tax and
+      // total still come from the browser and are only type/range checked.
+      // A signed-in user can still submit an order with a lowered price.
+      // Real price integrity needs server-side pricing (a Cloud Function or
+      // API route that recomputes totals from /products), which is the
+      // owner's decision. Until then admins should check totals against the
+      // catalogue before fulfilling an order.
+      allow create: if isAuthenticated() && isValidNewOrder();
       
       // Only admins can update orders (status changes, etc.)
       allow update: if isAdmin();

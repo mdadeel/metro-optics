@@ -1,7 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -23,20 +22,17 @@ export const hasFirebaseConfig =
 let app = null;
 let auth = null;
 let db = null;
-let storage = null;
 
 if (hasFirebaseConfig) {
   app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
   auth = getAuth(app);
   db = getFirestore(app);
-  storage = getStorage(app);
 
   // Only connect emulators in dev AND when explicitly enabled
   if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true') {
     try {
       connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
       connectFirestoreEmulator(db, 'localhost', 8080);
-      connectStorageEmulator(storage, 'localhost', 9199);
     } catch (e) {
       console.warn('Emulator connection skipped:', e.message);
     }
@@ -48,5 +44,6 @@ if (hasFirebaseConfig) {
   );
 }
 
-export { app, auth, db, storage };
+// Firebase Storage is not used by the app, so it is not initialised.
+export { app, auth, db };
 export default app;

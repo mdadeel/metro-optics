@@ -18,7 +18,6 @@ import {
   orderBy,
 } from 'firebase/firestore';
 import { db, hasFirebaseConfig } from '../config/firebase';
-import { products as localProducts } from '../data/products';
 import { useProductStore, getMaxPriceFromProducts } from '../stores/useProductStore';
 import { DEMO_PRODUCTS } from '../lib/constants';
 import { toast } from 'sonner';

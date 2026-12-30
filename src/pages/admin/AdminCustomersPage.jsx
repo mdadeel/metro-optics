@@ -5,6 +5,16 @@ import usePagination from '../../hooks/usePagination';
 import Pagination from '../../components/Pagination';
 import { useToast } from '../../hooks/useToast';
 import './AdminCustomersPage.css';
+import {
+    formatOrderDate,
+    getOrderCustomer,
+    getOrderStatusLabel,
+    getOrderTime,
+    getOrderTotal,
+    normalizeOrderStatus,
+} from '../../lib/orders';
+
+const formatJoinDate = (time) => (time ? new Date(time).toLocaleDateString() : '—');
 
 const AdminCustomersPage = () => {
     const { orders } = useOrders();
@@ -17,22 +27,25 @@ const AdminCustomersPage = () => {
         const customerMap = {};
 
         orders.forEach(order => {
-            if (!customerMap[order.customerName]) {
-                customerMap[order.customerName] = {
-                    name: order.customerName,
-                    email: order.email || `${order.customerName.toLowerCase().replace(/\s/g, '')}@example.com`,
-                    phone: order.phone,
+            const details = getOrderCustomer(order);
+            const key = order.userId || details.email || details.name || 'unknown';
+            if (!customerMap[key]) {
+                customerMap[key] = {
+                    name: details.name || 'Customer',
+                    email: details.email,
+                    phone: details.phone,
                     orders: [],
                     totalSpent: 0,
-                    joinDate: order.date
+                    joinTime: getOrderTime(order)
                 };
             }
-            const customer = customerMap[order.customerName];
+            const customer = customerMap[key];
             customer.orders.push(order);
-            customer.totalSpent += order.total;
-            // Keep earliest join date
-            if (new Date(order.date) < new Date(customer.joinDate)) {
-                customer.joinDate = order.date;
+            customer.totalSpent += getOrderTotal(order);
+            // Keep earliest order date as the join date
+            const orderTime = getOrderTime(order);
+            if (orderTime && (!customer.joinTime || orderTime < customer.joinTime)) {
+                customer.joinTime = orderTime;
             }
         });
 
@@ -170,7 +183,7 @@ const AdminCustomersPage = () => {
                                     </span>
                                 </td>
                                 <td className="price-cell">৳{customer.totalSpent}</td>
-                                <td>{new Date(customer.joinDate).toLocaleDateString()}</td>
+                                <td>{formatJoinDate(customer.joinTime)}</td>
                                 <td>
                                     <button
                                         className="btn-view"
@@ -231,7 +244,7 @@ const AdminCustomersPage = () => {
                                     </div>
                                     <div className="info-row">
                                         <Calendar size={16} />
-                                        Joined {new Date(selectedCustomer.joinDate).toLocaleDateString()}
+                                        Joined {formatJoinDate(selectedCustomer.joinTime)}
                                     </div>
                                 </div>
                             </div>
@@ -262,12 +275,12 @@ const AdminCustomersPage = () => {
                                         <div key={order.id} className="order-item">
                                             <div className="order-item-header">
                                                 <span className="order-id">#{order.id}</span>
-                                                <span className={`order-status status-${order.status.toLowerCase()}`}>
-                                                    {order.status}
+                                                <span className={`order-status status-${normalizeOrderStatus(order.status)}`}>
+                                                    {getOrderStatusLabel(order.status)}
                                                 </span>
                                             </div>
                                             <div className="order-item-details">
-                                                <span>{new Date(order.date).toLocaleDateString()}</span>
+                                                <span>{formatOrderDate(order)}</span>
                                                 <span className="order-total">৳{order.total}</span>
                                             </div>
                                         </div>

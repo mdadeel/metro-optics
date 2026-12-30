@@ -4,6 +4,10 @@ import { useProducts } from '../../context/ProductContext';
 import { EnhancedLineChart, EnhancedBarChart } from '../../components/EnhancedCharts';
 import { ChartBar as BarChart3, TrendUp as TrendingUp, CurrencyDollar as DollarSign, ShoppingBag, Package, Download, Calendar, Medal as Award } from "@phosphor-icons/react";
 import './AdminReportsPage.css';
+import { ORDER_STATUS, getOrderStatusLabel, getOrderTotal, normalizeOrderStatus } from '../../lib/orders';
+
+const countWithStatus = (orders, status) =>
+    orders.filter(o => normalizeOrderStatus(o.status) === status).length;
 
 const AdminReportsPage = () => {
     const { orders } = useOrders();
@@ -11,22 +15,22 @@ const AdminReportsPage = () => {
 
     // Sales metrics
     const metrics = useMemo(() => {
-        const totalRevenue = orders.reduce((sum, o) => sum + o.total, 0);
+        const totalRevenue = orders.reduce((sum, o) => sum + getOrderTotal(o), 0);
         const totalOrders = orders.length;
         const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
-        const completedOrders = orders.filter(o => o.status === 'Delivered').length;
+        const completedOrders = countWithStatus(orders, ORDER_STATUS.DELIVERED);
 
         return { totalRevenue, totalOrders, avgOrderValue, completedOrders };
     }, [orders]);
 
     // Revenue by status
     const revenueByStatus = useMemo(() => {
-        const statuses = ['Pending', 'Processing', 'Shipped', 'Delivered'];
+        const statuses = [ORDER_STATUS.PENDING, ORDER_STATUS.PROCESSING, ORDER_STATUS.SHIPPED, ORDER_STATUS.DELIVERED];
         return statuses.map(status => ({
-            label: status,
+            label: getOrderStatusLabel(status),
             value: orders
-                .filter(o => o.status === status)
-                .reduce((sum, o) => sum + o.total, 0)
+                .filter(o => normalizeOrderStatus(o.status) === status)
+                .reduce((sum, o) => sum + getOrderTotal(o), 0)
         }));
     }, [orders]);
 
@@ -188,11 +192,11 @@ const AdminReportsPage = () => {
                         </div>
                         <div className="summary-row">
                             <span>Pending Orders</span>
-                            <strong>{orders.filter(o => o.status === 'Pending').length}</strong>
+                            <strong>{countWithStatus(orders, ORDER_STATUS.PENDING)}</strong>
                         </div>
                         <div className="summary-row">
                             <span>Processing Orders</span>
-                            <strong>{orders.filter(o => o.status === 'Processing').length}</strong>
+                            <strong>{countWithStatus(orders, ORDER_STATUS.PROCESSING)}</strong>
                         </div>
                     </div>
                 </div>

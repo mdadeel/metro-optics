@@ -9,6 +9,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, hasFirebaseConfig } from '../config/firebase';
+import { INITIAL_ORDER_STATUS } from '../lib/orders';
 import { toast } from 'sonner';
 
 const DEMO_ORDERS_KEY = 'metro_demo_orders';
@@ -80,11 +81,13 @@ export const useOrderStore = create((set, get) => ({
   createOrder: async (user, orderData) => {
     if (!user) throw new Error('Must be logged in to place an order');
 
+    // Field names here must match the allow-list in firestore.rules
+    // (orders create rule). New orders always start as 'pending'.
     const orderPayload = {
       ...orderData,
       userId: user.uid,
-      userEmail: user.email,
-      status: 'confirmed',
+      userEmail: user.email ?? null,
+      status: INITIAL_ORDER_STATUS,
     };
 
     if (!hasFirebaseConfig || !db) {
