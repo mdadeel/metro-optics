@@ -49,9 +49,9 @@ export const useAuthStore = create((set) => ({
   hasFirebaseConfig,
   isDemoMode: !hasFirebaseConfig,
 
-  // Subscribes to Firebase Auth and is the only place that clears the initial
-  // `loading: true` in live mode. Called once from src/main.jsx at startup;
-  // repeated calls reuse the same listener.
+  // Subscribes to Firebase Auth and clears the initial `loading: true` once
+  // Firebase has restored (or ruled out) a persisted session. Called once from
+  // src/main.jsx at startup; repeated calls reuse the same listener.
   initAuth: () => {
     if (authUnsubscribe) return authUnsubscribe;
     if (!hasFirebaseConfig || !auth) {
