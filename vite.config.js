@@ -51,8 +51,8 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-            firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage'],
-            'ui-vendor': ['lucide-react', '@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu', '@radix-ui/react-select'],
+            firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+            'ui-vendor': ['lucide-react', '@radix-ui/react-select'],
           },
         },
       },
