@@ -16,8 +16,10 @@ import {
   query,
   where,
   onSnapshot,
+  serverTimestamp,
 } from 'firebase/firestore';
 import { db, hasFirebaseConfig } from '../config/firebase';
+import { INITIAL_ORDER_STATUS, normalizeOrderStatus, sortOrdersNewestFirst } from '../lib/orders';
 import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 
@@ -80,12 +82,14 @@ export function OrderProvider({ children }) {
       unsubscribeRef.current = onSnapshot(
         q,
         (snapshot) => {
-          const fetched = snapshot.docs
-            .map((docSnap) => ({
+          // createdAt is a Firestore Timestamp; new Date(Timestamp) is
+          // Invalid Date, so sort through the shared helper.
+          const fetched = sortOrdersNewestFirst(
+            snapshot.docs.map((docSnap) => ({
               id: docSnap.id,
               ...docSnap.data(),
             }))
-            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          );
           setOrders(fetched);
           setLoading(false);
         },
@@ -114,8 +118,7 @@ export function OrderProvider({ children }) {
         ...orderData,
         userId: user?.uid || null,
         userEmail: user?.email || orderData.email,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
+        status: INITIAL_ORDER_STATUS,
       };
 
       // --- DEMO MODE ---
@@ -124,6 +127,7 @@ export function OrderProvider({ children }) {
         const newOrder = {
           id: orderId,
           ...orderPayload,
+          createdAt: new Date().toISOString(),
         };
         const existing = getDemoOrders();
         existing.unshift(newOrder);
@@ -135,7 +139,10 @@ export function OrderProvider({ children }) {
 
       // --- LIVE FIREBASE ---
       try {
-        const docRef = await addDoc(collection(db, 'orders'), orderPayload);
+        const docRef = await addDoc(collection(db, 'orders'), {
+          ...orderPayload,
+          createdAt: serverTimestamp(),
+        });
         toast.success('Order placed successfully!');
         return docRef.id;
       } catch (err) {
@@ -148,7 +155,9 @@ export function OrderProvider({ children }) {
   );
 
   const updateOrderStatus = useCallback(
-    async (id, status) => {
+    async (id, nextStatus) => {
+      // Statuses are stored lowercase (see src/lib/orders.js ORDER_STATUS).
+      const status = normalizeOrderStatus(nextStatus);
       if (isDemoMode || !hasFirebaseConfig || !db) {
         const allDemo = getDemoOrders().map((o) =>
           o.id === id ? { ...o, status } : o

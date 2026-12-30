@@ -1,6 +1,32 @@
 import { useState } from 'react';
 import { useOrders } from '../../context/OrderContext';
 import { MagnifyingGlass as Search, Download, Eye, Check, X } from "@phosphor-icons/react";
+import {
+    ORDER_STATUS,
+    ORDER_STATUS_FLOW,
+    formatOrderDate,
+    getOrderCustomer,
+    getOrderStatusLabel,
+    normalizeOrderStatus,
+    sortOrdersNewestFirst,
+} from '../../lib/orders';
+
+const STATUS_BADGE_CLASS = {
+    [ORDER_STATUS.PENDING]: 'pending',
+    [ORDER_STATUS.PROCESSING]: 'confirmed',
+    [ORDER_STATUS.SHIPPED]: 'shipped',
+    [ORDER_STATUS.DELIVERED]: 'delivered',
+    [ORDER_STATUS.CANCELLED]: 'pending',
+};
+
+const StatusBadge = ({ status }) => {
+    const normalized = normalizeOrderStatus(status);
+    return (
+        <span className={`status-badge ${STATUS_BADGE_CLASS[normalized] || 'pending'}`}>
+            {getOrderStatusLabel(normalized)}
+        </span>
+    );
+};
 
 const AdminOrders = () => {
     const { orders, updateOrderStatus } = useOrders();
@@ -9,10 +35,13 @@ const AdminOrders = () => {
     const [selectedOrders, setSelectedOrders] = useState([]);
     const [editingOrder, setEditingOrder] = useState(null);
 
-    const filteredOrders = orders.filter(order => {
-        const matchesSearch = order.id.toString().includes(searchTerm) ||
-            order.customerName.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
+    const countByStatus = (status) => orders.filter(o => normalizeOrderStatus(o.status) === status).length;
+
+    const filteredOrders = sortOrdersNewestFirst(orders).filter(order => {
+        const customerName = getOrderCustomer(order).name.toLowerCase();
+        const matchesSearch = String(order.id).includes(searchTerm) ||
+            customerName.includes(searchTerm.toLowerCase());
+        const matchesStatus = statusFilter === 'all' || normalizeOrderStatus(order.status) === statusFilter;
         return matchesSearch && matchesStatus;
     });
 
@@ -21,7 +50,7 @@ const AdminOrders = () => {
             alert('Please select orders first');
             return;
         }
-        if (action && window.confirm(`Apply "${action}" to ${selectedOrders.length} orders?`)) {
+        if (action && window.confirm(`Mark ${selectedOrders.length} orders as "${getOrderStatusLabel(action)}"?`)) {
             selectedOrders.forEach(id => updateOrderStatus(id, action));
             setSelectedOrders([]);
         }
@@ -33,22 +62,6 @@ const AdminOrders = () => {
         } else {
             setSelectedOrders(filteredOrders.map(o => o.id));
         }
-    };
-
-    const StatusBadge = ({ status }) => {
-        const colors = {
-            Pending: 'pending',
-            Processing: 'confirmed',
-            Confirmed: 'confirmed',
-            Shipped: 'shipped',
-            Delivered: 'delivered',
-            Cancelled: 'pending',
-        };
-        return (
-            <span className={`status-badge ${colors[status] || 'pending'}`}>
-                {status}
-            </span>
-        );
     };
 
     return (
@@ -68,10 +81,9 @@ const AdminOrders = () => {
                                 value=""
                             >
                                 <option value="">Bulk Actions</option>
-                                <option value="Processing">Mark Processing</option>
-                                <option value="Shipped">Mark Shipped</option>
-                                <option value="Delivered">Mark Delivered</option>
-                                <option value="Cancelled">Mark Cancelled</option>
+                                {ORDER_STATUS_FLOW.filter(s => s !== ORDER_STATUS.PENDING).map((status) => (
+                                    <option key={status} value={status}>Mark {getOrderStatusLabel(status)}</option>
+                                ))}
                             </select>
 
                             {/* Status Filter */}
@@ -82,10 +94,11 @@ const AdminOrders = () => {
                                 onChange={(e) => setStatusFilter(e.target.value)}
                             >
                                 <option value="all">All Statuses ({orders.length})</option>
-                                <option value="Pending">Pending ({orders.filter(o => o.status === 'Pending').length})</option>
-                                <option value="Processing">Processing ({orders.filter(o => o.status === 'Processing').length})</option>
-                                <option value="Shipped">Shipped ({orders.filter(o => o.status === 'Shipped').length})</option>
-                                <option value="Delivered">Delivered ({orders.filter(o => o.status === 'Delivered').length})</option>
+                                {ORDER_STATUS_FLOW.map((status) => (
+                                    <option key={status} value={status}>
+                                        {getOrderStatusLabel(status)} ({countByStatus(status)})
+                                    </option>
+                                ))}
                             </select>
 
                             {/* Search */}
@@ -160,11 +173,11 @@ const AdminOrders = () => {
                                     </td>
                                     <td>
                                         <div>
-                                            <div style={{ fontWeight: 500 }}>{order.customerName}</div>
-                                            <div style={{ fontSize: '12px', color: 'var(--wp-text-light)' }}>{order.phone}</div>
+                                            <div style={{ fontWeight: 500 }}>{getOrderCustomer(order).name}</div>
+                                            <div style={{ fontSize: '12px', color: 'var(--wp-text-light)' }}>{getOrderCustomer(order).phone}</div>
                                         </div>
                                     </td>
-                                    <td>{new Date(order.createdAt).toLocaleDateString()}</td>
+                                    <td>{formatOrderDate(order)}</td>
                                     <td>
                                         <StatusBadge status={order.status} />
                                     </td>
@@ -210,23 +223,23 @@ const AdminOrders = () => {
                         </div>
                         <div className="wp-card-body">
                             <div style={{ marginBottom: '16px' }}>
-                                <strong>Customer:</strong> {editingOrder.customerName}<br />
+                                <strong>Customer:</strong> {getOrderCustomer(editingOrder).name}<br />
                                 <strong>Total:</strong> ৳{editingOrder.total}<br />
                                 <strong>Payment:</strong> {editingOrder.paymentMethod}
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                {['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'].map((status) => (
+                                {ORDER_STATUS_FLOW.map((status) => (
                                     <button
                                         key={status}
                                         onClick={() => {
                                             updateOrderStatus(editingOrder.id, status);
                                             setEditingOrder(null);
                                         }}
-                                        className={editingOrder.status === status ? 'wp-button-primary' : 'wp-button'}
+                                        className={normalizeOrderStatus(editingOrder.status) === status ? 'wp-button-primary' : 'wp-button'}
                                         style={{ justifyContent: 'space-between' }}
                                     >
-                                        {status}
-                                        {editingOrder.status === status && <Check size={16} />}
+                                        {getOrderStatusLabel(status)}
+                                        {normalizeOrderStatus(editingOrder.status) === status && <Check size={16} />}
                                     </button>
                                 ))}
                             </div>
