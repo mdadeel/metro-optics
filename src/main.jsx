@@ -15,6 +15,13 @@ import { CartProvider } from './context/CartContext'
 import { OrderProvider } from './context/OrderContext'
 import { AuthProvider } from './context/AuthContext'
 import { WishlistProvider } from './context/WishlistContext'
+import { useAuthStore } from './stores/useAuthStore'
+
+// Read Firebase's persisted session into the auth store before the first
+// render. Without this the store stays at `loading: true` in live mode, so
+// /profile, /admin and /dashboard never leave their spinner and signed-in
+// users look signed out after a reload.
+useAuthStore.getState().initAuth()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

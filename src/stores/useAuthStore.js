@@ -39,6 +39,8 @@ function getPersistedDemoUser() {
 
 const initialDemo = getPersistedDemoUser();
 
+let authUnsubscribe = null;
+
 export const useAuthStore = create((set) => ({
   user: initialDemo,
   userRole: initialDemo?.role || null,
@@ -47,13 +49,17 @@ export const useAuthStore = create((set) => ({
   hasFirebaseConfig,
   isDemoMode: !hasFirebaseConfig,
 
+  // Subscribes to Firebase Auth and is the only place that clears the initial
+  // `loading: true` in live mode. Called once from src/main.jsx at startup;
+  // repeated calls reuse the same listener.
   initAuth: () => {
+    if (authUnsubscribe) return authUnsubscribe;
     if (!hasFirebaseConfig || !auth) {
       set({ loading: false });
       return () => {};
     }
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    authUnsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         set({ user: null, userRole: null, isAdmin: false, loading: false });
         return;
@@ -78,7 +84,7 @@ export const useAuthStore = create((set) => ({
       }
     });
 
-    return unsubscribe;
+    return authUnsubscribe;
   },
 
   login: async (email, password) => {
@@ -105,7 +111,7 @@ export const useAuthStore = create((set) => ({
     const role = userDoc.exists() ? userDoc.data().role : 'customer';
     const isAdmin = role === 'admin';
 
-    set({ user: firebaseUser, userRole: role, isAdmin });
+    set({ user: firebaseUser, userRole: role, isAdmin, loading: false });
     return { user: firebaseUser, role, isAdmin };
   },
 
@@ -125,7 +131,7 @@ export const useAuthStore = create((set) => ({
       createdAt: serverTimestamp(),
     });
 
-    set({ user: firebaseUser, userRole: 'customer', isAdmin: false });
+    set({ user: firebaseUser, userRole: 'customer', isAdmin: false, loading: false });
     toast.success('Account created successfully!');
     return { user: firebaseUser, role: 'customer' };
   },
