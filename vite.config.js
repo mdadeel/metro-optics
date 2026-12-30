@@ -58,5 +58,10 @@ export default defineConfig(({ mode }) => {
       },
       chunkSizeWarningLimit: 600,
     },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.{js,jsx}'],
+      restoreMocks: true,
+    },
   }
 })
