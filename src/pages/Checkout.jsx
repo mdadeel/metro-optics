@@ -16,12 +16,13 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useOrderStore } from '../stores/useOrderStore';
 import { checkoutSchema } from '../lib/validators';
 import { formatPrice } from '../lib/utils';
+import { hasFirebaseConfig } from '../config/firebase';
 import { toast } from 'sonner';
 import SEO from '../components/SEO';
 
 export default function Checkout() {
   const navigate = useNavigate();
-  const { user } = useAuthStore();
+  const { user, loading: authLoading } = useAuthStore();
   const { items, getSubtotal, getShipping, getTax, getTotal, clearCart } = useCartStore();
   const createOrder = useOrderStore((state) => state.createOrder);
 
@@ -42,7 +43,7 @@ export default function Checkout() {
       city: '',
       state: '',
       zipCode: '',
-      paymentMethod: 'credit-card',
+      paymentMethod: 'cash-on-delivery',
     },
   });
 
@@ -51,6 +52,17 @@ export default function Checkout() {
   const tax = getTax();
   const total = getTotal();
   const pageSEO = <SEO title="Secure Checkout" description="Enter delivery and payment details to place your Metro Optics order." url="/checkout" noIndex />;
+
+  // TODO(owner decision): guest checkout. firestore.rules only accepts orders
+  // whose userId is the signed-in Firebase uid, so a guest order can never be
+  // saved in Firebase mode. Choose one:
+  //   a) require sign-in for /checkout (wrap the route in ProtectedRoute), or
+  //   b) enable Firebase Anonymous Auth and call signInAnonymously() before
+  //      createOrder so the guest gets a real uid.
+  // Until then guests are stopped here with a sign-in prompt instead of a
+  // silent permission error. Demo mode (no Firebase config) still allows
+  // guest orders because they are only stored in localStorage.
+  const guestBlocked = hasFirebaseConfig && !authLoading && !user;
 
   if (items.length === 0) {
     return (
@@ -66,6 +78,16 @@ export default function Checkout() {
   }
 
   const onPlaceOrder = async (formData) => {
+    if (authLoading) {
+      toast.info('Checking your account, please try again in a moment.');
+      return;
+    }
+    if (guestBlocked) {
+      toast.error('Please sign in to place your order.', {
+        description: 'Guest checkout is not available yet. Your cart is saved.',
+      });
+      return;
+    }
     setSubmitting(true);
     try {
       const activeUser = user || {
@@ -108,6 +130,33 @@ export default function Checkout() {
       <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white">
         Secure Checkout
       </h1>
+
+      {guestBlocked && (
+        <div
+          role="alert"
+          className="border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40 rounded-2xl p-4 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center gap-3"
+        >
+          <p className="flex-1">
+            <span className="font-bold block">Please sign in to place your order.</span>
+            Guest checkout is not available yet. Your cart is saved and will be here when you come back.
+          </p>
+          <div className="flex gap-2">
+            <Link
+              to="/login"
+              state={{ from: { pathname: '/checkout' } }}
+              className="px-4 py-2 bg-primary text-white font-bold rounded-lg"
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="px-4 py-2 border border-amber-300 dark:border-amber-800 font-bold rounded-lg"
+            >
+              Create account
+            </Link>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onPlaceOrder)}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -256,11 +305,16 @@ export default function Checkout() {
               </div>
 
               <div className="space-y-3">
-                <label className="flex items-center gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-xl cursor-pointer hover:border-primary transition-all">
+                {/* No payment provider is integrated yet, so card and PayPal are
+                    shown but cannot be selected (see ENABLED_PAYMENT_METHODS). */}
+                <label
+                  aria-disabled="true"
+                  className="flex items-center gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-xl cursor-not-allowed opacity-60"
+                >
                   <input
                     type="radio"
                     value="credit-card"
-                    {...register('paymentMethod')}
+                    disabled
                     className="text-primary focus:ring-primary"
                   />
                   <CreditCard className="w-5 h-5 text-primary" />
@@ -269,16 +323,19 @@ export default function Checkout() {
                       Credit / debit card
                     </span>
                     <span className="text-[11px] text-gray-400">
-Choose a card payment method
+                      Coming soon
                     </span>
                   </div>
                 </label>
 
-                <label className="flex items-center gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-xl cursor-pointer hover:border-primary transition-all">
+                <label
+                  aria-disabled="true"
+                  className="flex items-center gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-xl cursor-not-allowed opacity-60"
+                >
                   <input
                     type="radio"
                     value="paypal"
-                    {...register('paymentMethod')}
+                    disabled
                     className="text-primary focus:ring-primary"
                   />
                   <div className="flex-1">
@@ -286,7 +343,7 @@ Choose a card payment method
                       PayPal Express
                     </span>
                     <span className="text-[11px] text-gray-400">
-                      Pay safely via your verified PayPal account
+                      Coming soon
                     </span>
                   </div>
                 </label>
@@ -308,6 +365,9 @@ Choose a card payment method
                     </span>
                   </div>
                 </label>
+                {errors.paymentMethod && (
+                  <p className="text-[11px] text-red-500">{errors.paymentMethod.message}</p>
+                )}
               </div>
             </div>
           </div>
@@ -366,7 +426,7 @@ Choose a card payment method
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || authLoading || guestBlocked}
               className="w-full py-4 px-4 bg-primary hover:bg-primary-hover text-white text-xs font-black rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {submitting ? (
